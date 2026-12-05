@@ -1,0 +1,39 @@
+name: Build Termux
+
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Ekstrak source
+        run: unzip -q Termux.zip -d src
+
+      - name: Build APK
+        working-directory: src
+        env:
+          TERMUX_PACKAGE_VARIANT: apt-android-7
+        run: |
+          set -o pipefail
+          if ! bash ./gradlew assembleDebug --stacktrace 2>&1 | tee build.log; then
+            grep -E -A4 'error:|^e: |^ERROR:|What went wrong' build.log | grep -vE '^\s+at |^--$' | head -n 40 > err.txt || true
+            msg=$(sed 's/%/%25/g' err.txt | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Penyebab gagal::$msg"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Termux-APK
+          path: |
+            src/app/build/outputs/apk/debug/*arm64-v8a.apk
+            src/app/build/outputs/apk/debug/*universal.apk
